@@ -1,8 +1,37 @@
 # NeuroVoice
 
+[![ci](https://github.com/Shivaan2007/neurovoice/actions/workflows/ci.yml/badge.svg)](https://github.com/Shivaan2007/neurovoice/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 **A Parkinson's voice screening-support research prototype that tests how well voice models hold up on speakers and datasets they've never seen.**
 
 > Research prototype. Not a diagnosis, not clinically validated. The deployed model was trained on English speech from 37 people in one dataset and has not been tested on other languages or recording setups.
+
+## Key findings
+
+- **Leakage is the biggest trap.** Splitting 5 s voice windows at random puts the same person in train and test and gives AUROC 0.972. Splitting by speaker gives 0.738 (95% CI 0.585-0.879).
+- **Honest performance is modest.** On speakers it never saw, the deployed model reaches speaker-level AUROC 0.777 (95% CI 0.587-0.948) on 37 English speakers. The interval is wide because the cohort is small.
+- **A second dataset is confounded.** In the Italian set every control was recorded differently from the patients, so within-dataset scores of 1.0 measure the recording, not Parkinson's. A classifier tells the two datasets apart 91.6% of the time from the same features.
+- **The app says less, on purpose.** Calibrated probabilities, a "higher" band that was right about 74% of the time on other speakers (not the 80% it was tuned to), and "not enough confidence" for everything else.
+
+![Held-out ROC and reliability curve](results/roc_calibration.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Audio clip] --> B[Speech check]
+    B --> C[16 kHz mono, 5 s windows]
+    C --> D[48 acoustic features: MFCC, pitch, jitter, shimmer, HNR]
+    D --> E[Calibrated Random Forest]
+    E --> F[Average over windows]
+    F --> G[Band: higher / not enough confidence]
+```
+
+Evaluation uses speaker-grouped cross-validation, speaker-level bootstrap confidence intervals, an unseen-dataset test and confound checks (age, recording conditions, sex, threshold tuning, severity). Every number in this README is checked against `results/` by the test suite, so a stale number fails CI.
+
+**Stack:** Python, scikit-learn, librosa, Praat (parselmouth), FastAPI, Streamlit, Docker, pytest, GitHub Actions.
 
 ## Results
 
@@ -36,7 +65,7 @@ Calibrated (sigmoid, nested inside speaker-grouped CV). The app says "higher" ab
 | MDVR-KCL → Italian, no young controls, 16 kHz files only | 0.749 (0.617-0.860) | 0.781 |
 | Italian → MDVR-KCL (model trained on the confounded Italian set) | 0.617 (0.510-0.728) | 0.696 |
 
-The headline is the bold row: on a dataset the model never saw, window AUROC is 0.749 (95% CI 0.622-0.843), 0.749 per speaker, on 46 Italian speakers. **Do not read this as evidence the model recognises Parkinson's.** The Italian recordings are confounded (all 44.1 kHz files and the whole 2016 session are PD; every control is 16 kHz from 2017), and a classifier given the same features can tell MDVR-KCL clips from Italian clips with 91.6% accuracy (95% CI 0.867-0.956) against 61.6% for always guessing the larger dataset (`results/dataset_classifier.csv`), so recording differences are visible to the model. Other settings in the same file: standardising each dataset by its own statistics gives 0.824 (0.713-0.908) but needs statistics from the target dataset, which a single clip in the app cannot supply; adding 20% of Italian speakers to training reaches 0.987 AUROC, which mostly reflects how easily the Italian recording confound is learned (within-Italian scores are 1.0), not better generalisation. We could not test NeuroVoz.
+The headline is the bold row: on a dataset the model never saw, window AUROC is 0.749 (95% CI 0.622-0.843), 0.749 per speaker, on 46 Italian speakers. **Do not read this as evidence the model recognises Parkinson's.** The Italian recordings are confounded (all 44.1 kHz files and the whole 2016 session are PD; every control is 16 kHz from 2017), and a classifier given the same features can tell MDVR-KCL clips from Italian clips with 91.6% accuracy (95% CI 0.867-0.956) against 61.6% for always guessing the larger dataset (`results/dataset_classifier.csv`), so recording differences are visible to the model. Other settings in the same file: standardising each dataset by its own statistics gives 0.824 (0.713-0.908) but needs statistics from the target dataset, which a single clip in the app cannot supply; adding 20% of Italian speakers to training reaches 0.987 AUROC, which mostly reflects how easily the Italian recording confound is learned (within-Italian scores are 1.0), not better generalisation. A third, Spanish-language dataset (NeuroVoz) is future work; see below.
 
 ## Why this project
 
@@ -64,7 +93,7 @@ So the honest picture is an AUROC of roughly 0.7 to 0.78 with intervals that run
 | Sex balance | Sex counts per class; subgroup AUROC | done on UCI (sex is not a shortcut there); Italian counts only; no sex data for MDVR-KCL |
 | Threshold tuned on test data | Choose the band cut on some speakers, score on others | done: "higher" 80% in-sample → 74% on other speakers |
 | Disease severity | Break held-out MDVR-KCL speakers down by Hoehn & Yahr stage (from file names) | done: milder PD scores close to healthy controls |
-| Medication state | Cannot test (NeuroVoz is medication-optimized) | limitation |
+| Medication state | Not recorded in MDVR-KCL or the Italian set | limitation |
 | Small numbers | Speaker-level bootstrap CIs | done for all results above |
 
 All numbers are collected in `results/metrics.json` (built by `experiments/export_metrics.py` from the results files).
@@ -83,11 +112,11 @@ All numbers are collected in `results/metrics.json` (built by `experiments/expor
 
 **Disease severity.** MDVR-KCL file names carry Hoehn & Yahr stage, the only subgroup label we have for the audio (age and sex are not released). Among the 16 PD speakers, the model's average held-out probability is 0.366 at stage 2 (2 of 8 above 0.5), 0.621 at stage 3 (5 of 6) and 0.734 at stage 4 (2 of 2), against 0.329 for the 21 healthy controls (none above 0.5) (`results/severity_check.csv`). So the model's score tracks severity, and milder Parkinson's sits close to the healthy range. The stage groups are tiny (8, 6 and 2 speakers), so treat this as a pattern to check, not a finding.
 
-**Medication state.** NeuroVoz patients were recorded in their medication-optimized state. We cannot test the effect of medication, so it is a limitation.
+**Medication state.** None of the datasets we use records whether patients had taken their medication, so we cannot test its effect. It is a limitation.
 
 ## Data
 
-MDVR-KCL (Zenodo), Italian Parkinson's Voice and Speech (IEEE DataPort), NeuroVoz (access by request under a Data Usage Agreement, evaluation only), UCI Parkinson's Disease Classification. Common task: connected speech. See [docs/data_card.md](docs/data_card.md). Datasets are never committed.
+MDVR-KCL (Zenodo), Italian Parkinson's Voice and Speech (IEEE DataPort), NeuroVoz (planned; access by request under a Data Usage Agreement, evaluation only), UCI Parkinson's Disease Classification. Common task: connected speech. See [docs/data_card.md](docs/data_card.md). Datasets are never committed.
 
 ## Methods
 
@@ -123,9 +152,16 @@ The app uses `models/model.joblib` (Random Forest trained on MDVR-KCL). If the m
 
 Small cohorts, one language in the deployed model (three across the datasets we study), different recording gear per dataset, medication state uncontrolled, no clinical validation. Not for diagnosis. Uploaded audio is deleted right after prediction. NeuroVoz weights are not shared until its license is confirmed.
 
-## Status
+## Future work
 
-Done: scaffold, both leakage demos, first trained model (MDVR-KCL) in the app. Also done: error analysis and SHAP, calibration before/after, wav2vec2 comparison on MDVR-KCL, Italian loader and recording-confound finding. Also done: the first unseen-dataset test (MDVR-KCL to Italian) and the dataset-classifier check. Also done: the full pipeline run end to end (`make reproduce-all`), a NeuroVoz loader written from the paper's layout (not yet run on real files), a speech check that turns away clips that are not speech, and the Hugging Face Space files. Next: run the NeuroVoz loader and the third-dataset test once access is granted, sex subgroup AUROC on audio (needs sex labels for MDVR-KCL), publish the Space.
+- **A Spanish-language test (NeuroVoz).** A loader is ready (`neurovoice/neurovoz.py`), written from the corpus paper's file layout. Access is by request under a Data Usage Agreement, and the data would be used for evaluation only.
+- **Sex and age subgroups on audio.** MDVR-KCL ships without sex or age, so subgroup AUROC on the deployed model's data is not possible yet.
+- **Larger, matched cohorts.** The biggest limit is 37 training speakers recorded on one phone in one room.
+
+## Team
+
+- **Shivaan Bhalla:** data pipeline and evaluation (leakage demos, calibration, cross-dataset and confound checks, error analysis).
+- **Tejasv Agarwal:** app, API, speech check and deployment.
 
 ## License
 
