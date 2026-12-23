@@ -197,7 +197,7 @@ def about_tab(meta: dict) -> None:
                         "time on unseen speakers, much less in some test groups." + never_lower)
     else:
         st.caption("Model details are unavailable right now.")
-    st.markdown("**Not yet tested.** Other languages, microphones or rooms. Expect lower "
+    st.markdown("**Not reliably tested.** Other languages, microphones or rooms. Expect lower "
                 "performance there. Age, sex and medication are not controlled.")
     st.markdown("**Privacy.** Your clip is sent to this app's own server, scored, and deleted "
                 "right away. Nothing is stored or used for training.")

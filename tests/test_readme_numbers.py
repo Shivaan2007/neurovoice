@@ -130,3 +130,19 @@ def test_cal_hacks_section_numbers_match_results():
         seg.grouped_ci95, f"{seg.inflation:.2f}", f"{cv.auroc_speaker:.3f} (95% CI {cv.speaker_ci95})",
         f"{h.auroc_window:.3f} (95% CI {h.ci95})")
     assert "87%" in section
+
+
+def test_clip_level_numbers_match_results():
+    d = pd.read_csv(RES / "clip_level_check.csv")
+    d = d[d.cut == "cross-fitted"].set_index("clip_seconds")
+    for secs in (10, 15):
+        r = d.loc[secs]
+        for doc in (README, CARD):
+            has(doc, f"{r.higher_precision:.0%} of {secs} s clips", r.precision_ci95)
+
+
+def test_calibration_numbers_match_results():
+    d = pd.read_csv(RES / "calibration_before_after.csv").set_index("probabilities")
+    raw, cal = d.iloc[0], d.iloc[1]
+    has(README, f"{raw.brier:.3f} for the raw forest and {cal.brier:.3f} after",
+        f"from {raw.ece:.3f} to {cal.ece:.3f}")
