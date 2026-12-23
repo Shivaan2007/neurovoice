@@ -10,7 +10,8 @@ reproduce:
 	python -m neurovoice.manifest && python -m neurovoice.train && \
 	python -m experiments.mdvr_segment_check && python -m experiments.uci_leakage && \
 	python -m experiments.uci_sex_check && python -m experiments.error_analysis && \
-	python -m experiments.severity_check
+	python -m experiments.severity_check && \
+	python -m experiments.clip_level_check
 # Needs the Italian data in data/raw/italian (and NeuroVoz in data/raw/neurovoz if you have it).
 reproduce-italian:
 	python -m neurovoice.manifest && python -m experiments.italian_baseline && \

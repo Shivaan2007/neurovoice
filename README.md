@@ -6,13 +6,13 @@
 
 **A Parkinson's voice screening-support research prototype that tests how well voice models hold up on speakers and datasets they've never seen.**
 
-> Research prototype. Not a diagnosis, not clinically validated. The deployed model was trained on English speech from 37 people in one dataset and has not been tested on other languages or recording setups.
+> Research prototype. Not a diagnosis, not clinically validated. The deployed model was trained on English speech from 37 people in one dataset and has not been reliably tested on other languages or recording setups.
 
 ## Key findings
 
 - **Leakage is the biggest trap.** Splitting 5 s voice windows at random puts the same person in train and test and gives AUROC 0.972. Splitting by speaker gives 0.738 (95% CI 0.585-0.879).
 - **Honest performance is modest.** On speakers it never saw, the deployed model reaches speaker-level AUROC 0.777 (95% CI 0.587-0.948) on 37 English speakers. The interval is wide because the cohort is small.
-- **A second dataset is confounded.** In the Italian set every control was recorded differently from the patients, so within-dataset scores of 1.0 measure the recording, not Parkinson's. A classifier tells the two datasets apart 91.6% of the time from the same features.
+- **A second dataset is confounded.** In the Italian set, patients and controls were not recorded the same way (all 44.1 kHz files and the whole 2016 session are patients), and a single feature that mostly reflects the microphone and room separates them perfectly, so we do not trust its 1.0 scores. Recording differences are also visible between datasets: a classifier tells MDVR-KCL from Italian clips 91.6% of the time.
 - **The app says less, on purpose.** Calibrated probabilities, a "higher" band that was right about 74% of the time on other speakers (not the 80% it was tuned to), and "not enough confidence" for everything else.
 
 ![Held-out ROC and reliability curve](results/roc_calibration.png)
@@ -55,6 +55,10 @@ Many windows per person leak more than three recordings per person. Every model 
 | **Random Forest (deployed)** | **0.716 (0.562-0.877)** | **0.777 (0.587-0.948)** | 0.204 |
 
 Calibrated (sigmoid, nested inside speaker-grouped CV). The app says "higher" above 0.6, a cut tuned until it was right 80% of the time on the held-out windows it was fit on (about 18.5% of windows, from 23 of 37 speakers). That 80% is in-sample. When the cut is chosen on some speakers and checked on others, "higher" was right about 74% of the time overall, and between 15% and 100% depending on the fold, each fold resting on only 4 to 7 speakers (`results/threshold_crossfit.csv`). Treat "higher" as a weak signal. No cut reached 80% for "lower", so the model never says it; everything else is "not enough confidence". See [docs/model_card.md](docs/model_card.md).
+
+Those figures are per 5 s window, but the app averages a whole clip before applying the cut. On held-out speakers, with the cut chosen on other speakers, "higher" was right for 86% of 10 s clips (95% CI 0.633-0.990) and 87% of 15 s clips (0.608-1.000), and it flagged only about a third of the clips from people with Parkinson's (`results/clip_level_check.csv`). This rests on 11 to 14 flagged speakers, so the app keeps quoting the lower 74%.
+
+Calibration did not clearly help: in a before/after comparison the Brier score was 0.195 for the raw forest and 0.206 after calibration, while calibration error went from 0.099 to 0.090 (`results/calibration_before_after.csv`).
 
 **Unseen dataset: trained on MDVR-KCL, tested on Italian read text** ([`results/cross_dataset.csv`](results/cross_dataset.csv))
 
@@ -160,8 +164,10 @@ Small cohorts, one language in the deployed model (three across the datasets we 
 
 ## Team
 
-- **Shivaan Bhalla:** data pipeline and evaluation (leakage demos, calibration, cross-dataset and confound checks, error analysis).
-- **Tejasv Agarwal:** app, API, speech check and deployment.
+Equal collaborators.
+
+- **Shivaan Bhalla:** project scaffold (features, splits, evaluation, API and app skeleton, CI), the MDVR-KCL leakage demo, calibration, the cross-dataset test and confound checks (dataset classifier, sex balance, severity, cross-fitted band), error analysis and SHAP, the wav2vec2 comparison, the NeuroVoz loader, and the test that keeps README numbers in sync with `results/`.
+- **Tejasv Agarwal:** training script and the deployed model (`neurovoice/train.py`), the UCI leakage demo, the Italian dataset reader and the recording-confound finding, the speech check, API and app hardening, pinned dependencies, and the Hugging Face Space deploy.
 
 ## License
 
