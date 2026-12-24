@@ -19,7 +19,7 @@ PASSAGE = (
 BANDS = {
     "higher": {
         "tone": "amber",
-        "label": "Higher than the model's uncertainty band",
+        "label": "Above the model's cut-off",
         "summary": "A weak signal, not a finding about you. Many things change a voice "
                    "(a cold, tiredness, the microphone), and some people without "
                    "Parkinson's land here too.",
@@ -32,7 +32,7 @@ BANDS = {
     },
     "lower": {
         "tone": "green",
-        "label": "Lower than the model's uncertainty band",
+        "label": "Below the model's cut-off",
         "summary": "The model leans away from Parkinson's, but it cannot rule anything out.",
     },
 }
@@ -54,15 +54,15 @@ def result_card_html(probability: float, band: str, high: float | None) -> str:
     v = band_view(band)
     cut = (f'<div class="nv-cut" style="left:{to_percent(high)}%"></div>'
            f'<div class="nv-cut-label" style="left:{to_percent(high)}%">'
-           f"uncertainty band ends at {float(high):.2f}</div>") if high is not None and high < 1 else ""
+           f"cut-off {float(high):.2f}</div>") if high is not None and high < 1 else ""
     return (
         f'<div class="nv-card nv-{v["tone"]}">'
         f'<div class="nv-band">{escape(v["label"])}</div>'
-        f'<div class="nv-bar">{cut}'
-        f'<div class="nv-dot" style="left:{to_percent(probability)}%"></div></div>'
-        '<div class="nv-scale"><span>0</span><span>calibrated probability '
-        f"<b>{to_percent(probability) / 100:.2f}</b></span><span>1</span></div>"
         f'<p class="nv-summary">{escape(v["summary"])}</p>'
+        f'<div class="nv-bar"><div class="nv-fill" style="width:{to_percent(probability)}%">'
+        f"</div>{cut}</div>"
+        f'<p class="nv-score">Model score <b>{to_percent(probability) / 100:.2f}</b> out of 1'
+        "<br><span class=\"nv-fine\">This is not your chance of having Parkinson's.</span></p>"
         "</div>"
     )
 
