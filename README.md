@@ -49,9 +49,22 @@ flowchart LR
 
 Needs Python 3.12 and [ffmpeg](https://ffmpeg.org/).
 
+macOS or Linux:
+
 ```bash
 pip install -r requirements.txt
 uvicorn api.main:app --port 8000 &
+streamlit run app/streamlit_app.py
+```
+
+Windows (PowerShell), with the last two commands in separate terminals:
+
+```powershell
+pip install -r requirements.txt
+uvicorn api.main:app --port 8000
+```
+
+```powershell
 streamlit run app/streamlit_app.py
 ```
 
