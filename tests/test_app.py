@@ -30,9 +30,10 @@ def test_to_percent_clamps(p, pct):
 
 def test_result_card_shows_band_probability_and_cut():
     html = result_card_html(0.62, "higher", 0.6)
-    assert "Higher than the model" in html and "0.62" in html and "uncertainty band ends at 0.60" in html
-    assert "nv-amber" in html and "left:62.0%" in html
-    assert "band ends" not in result_card_html(0.4, "uncertain", None)
+    assert "Above the model" in html and "0.62" in html and "cut-off 0.60" in html
+    assert "nv-amber" in html and "width:62.0%" in html
+    assert "not your chance" in html
+    assert "cut-off 0" not in result_card_html(0.4, "uncertain", None)
 
 
 def test_result_card_never_uses_verdict_words():
@@ -71,6 +72,6 @@ def test_app_renders_without_the_api():
                            default_timeout=60).run()
     assert not at.exception
     labels = [t.label for t in at.tabs]
-    assert {"Try it", "What we found", "About", "Record", "Upload a file"} <= set(labels)
+    assert {"Try it", "What we found", "About"} <= set(labels)
     page = " ".join(m.value for m in at.markdown)
-    assert "North Wind and the Sun" in page and "Not a diagnosis" in at.warning[0].value
+    assert "North Wind and the Sun" in page and "Not a diagnosis" in page

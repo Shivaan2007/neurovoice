@@ -4,16 +4,24 @@
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**A Parkinson's voice screening-support research prototype that tests how well voice models hold up on speakers and datasets they've never seen.**
+**How well can a voice recording point to Parkinson's, once you test it honestly?** A research prototype that checks voice models on people and datasets they have never heard.
 
-> Research prototype. Not a diagnosis, not clinically validated. The deployed model was trained on English speech from 37 people in one dataset and has not been reliably tested on other languages or recording setups.
+> **Not a diagnosis. Not clinically validated.** The model was trained on English speech from 37 people in one dataset and has not been reliably tested on other languages or recording setups.
+
+**[Try the live demo](https://neurovoice-ckfzrx3ajm8vrgwbzsiuub.streamlit.app/)** (it sleeps when unused; if so, click to wake it and wait a minute).
+
+**Jump to:** [Findings](#key-findings) · [How it works](#how-it-works) · [Run the app](#run-the-app) · [Results](#results) · [Can you trust it?](#can-you-trust-it) · [Reproduce](#reproduce) · [Limitations](#limitations-and-ethics)
 
 ## Key findings
 
-- **Leakage is the biggest trap.** Splitting 5 s voice windows at random puts the same person in train and test and gives AUROC 0.972. Splitting by speaker gives 0.738 (95% CI 0.585-0.879).
-- **Honest performance is modest.** On speakers it never saw, the deployed model reaches speaker-level AUROC 0.777 (95% CI 0.587-0.948) on 37 English speakers. The interval is wide because the cohort is small.
-- **A second dataset is confounded.** In the Italian set, patients and controls were not recorded the same way (all 44.1 kHz files and the whole 2016 session are patients), and a single feature that mostly reflects the microphone and room separates them perfectly, so we do not trust its 1.0 scores. Recording differences are also visible between datasets: a classifier tells MDVR-KCL from Italian clips 91.6% of the time.
-- **The app says less, on purpose.** Calibrated probabilities, a "higher" band that was right about 74% of the time on other speakers (not the 80% it was tuned to), and "not enough confidence" for everything else.
+| Question | Short answer |
+|---|---|
+| Can a high score be fake? | **Yes.** With the same people in training and testing the score is 0.972. With new people it is 0.738. |
+| How good is it on new people? | **Modest.** 0.777 across 37 speakers, and it could plausibly be anywhere from 0.587 to 0.948. |
+| Does it work on another dataset? | **We can't tell.** It scores 0.749 on Italian speech, but those recordings are flawed. |
+| What does the app tell you? | **"Higher"** or **"not enough confidence"**. It never says you are healthy. |
+
+Scores are AUROC: 0.5 is a coin flip, 1.0 is perfect.
 
 ![Held-out ROC and reliability curve](results/roc_calibration.png)
 
@@ -21,155 +29,216 @@
 
 ```mermaid
 flowchart LR
-    A[Audio clip] --> B[Speech check]
-    B --> C[16 kHz mono, 5 s windows]
-    C --> D[48 acoustic features: MFCC, pitch, jitter, shimmer, HNR]
-    D --> E[Calibrated Random Forest]
-    E --> F[Average over windows]
-    F --> G[Band: higher / not enough confidence]
+    A[Voice clip] --> B[Is it speech?]
+    B --> C[Cut into 5 s pieces]
+    C --> D[Measure 48 voice features]
+    D --> E[Random Forest]
+    E --> F[Average the pieces]
+    F --> G[Higher / not enough confidence]
 ```
 
-Evaluation uses speaker-grouped cross-validation, speaker-level bootstrap confidence intervals, an unseen-dataset test and confound checks (age, recording conditions, sex, threshold tuning, severity). Every number in this README is checked against `results/` by the test suite, so a stale number fails CI.
+1. You read a short passage aloud (5 to 30 seconds).
+2. A speech check turns away tones, music, noise and silence.
+3. Each 5-second piece is described by 48 measurements, such as pitch and how steady the voice is.
+4. A model estimates a probability for each piece, and the app averages them.
+5. Above 0.6 the app says "higher". Otherwise it says it is not confident.
 
-**Stack:** Python, scikit-learn, librosa, Praat (parselmouth), FastAPI, Streamlit, Docker, pytest, GitHub Actions.
+**Built with:** Python, scikit-learn, librosa, Praat (parselmouth), FastAPI, Streamlit, Docker, pytest, GitHub Actions.
+
+## Run the app
+
+Needs Python 3.12 and [ffmpeg](https://ffmpeg.org/).
+
+```bash
+pip install -r requirements.txt
+uvicorn api.main:app --port 8000 &
+streamlit run app/streamlit_app.py
+```
+
+Or with Docker:
+
+```bash
+docker build -t neurovoice .
+docker run -p 7860:7860 neurovoice   # then open http://localhost:7860
+```
+
+On Streamlit Community Cloud, set the main file to `app/cloud.py` (it starts the API itself) and Python to 3.12; `packages.txt` installs ffmpeg.
+
+Uploaded audio is deleted right after the prediction. If the model files in `models/` are missing, the app returns a placeholder answer (0.5, "uncertain").
 
 ## Results
 
-Headline numbers come only from speaker-grouped and cross-dataset tests. Naive-split numbers are shown only to measure how much they inflate. AUROC: 0.5 is chance, 1.0 is perfect. CIs are 95%, bootstrapped over speakers.
+Words used here:
 
-**Leakage: the same people in train and test inflate scores** (Random Forest, best of LR / SVM / RF in each case)
+| Term | Meaning |
+|---|---|
+| AUROC | How well the model ranks patients above healthy people. 0.5 is chance, 1.0 is perfect. |
+| Speaker-grouped split | Everyone in the test is someone the model never trained on. |
+| Leakage | The same person in training and testing, which inflates the score. |
+| 95% CI | The plausible range for a score, estimated by resampling speakers. |
+| Brier score | How far the probabilities are from the truth. Lower is better. |
 
-| Dataset | Naive random split (leaks speakers) | Speaker-grouped split (95% CI) | Inflation | File |
+### 1. Leakage inflates scores
+
+Random Forest, the best of the three models in each case.
+
+| Dataset | Leaky split | Honest split (95% CI) | Inflation | File |
 |---|---|---|---|---|
-| MDVR-KCL, 5 s windows of read text (37 speakers) | 0.972 | 0.738 (0.585-0.879) | 0.234 | [`results/segment_check.csv`](results/segment_check.csv) |
-| UCI tabular, 3 recordings per subject (252 subjects) | 0.949 | 0.833 (0.781-0.882) | 0.116 | [`results/uci_leakage.csv`](results/uci_leakage.csv) |
+| MDVR-KCL, 5 s pieces of read text (37 speakers) | 0.972 | 0.738 (0.585-0.879) | 0.234 | [`segment_check.csv`](results/segment_check.csv) |
+| UCI, 3 recordings per person (252 people) | 0.949 | 0.833 (0.781-0.882) | 0.116 | [`uci_leakage.csv`](results/uci_leakage.csv) |
 
-Many windows per person leak more than three recordings per person. Every model in both files shows the same direction.
+More pieces per person means more leakage. All three models show the same direction.
 
-**Demo model: MDVR-KCL, held-out speakers only** ([`results/train_cv.csv`](results/train_cv.csv))
+### 2. The demo model, on new speakers
 
-| Model | Window AUROC (95% CI) | Speaker-level AUROC (95% CI) | Brier |
+[`train_cv.csv`](results/train_cv.csv), MDVR-KCL.
+
+| Model | Per 5 s piece (95% CI) | Per speaker (95% CI) | Brier |
 |---|---|---|---|
 | Logistic regression | 0.526 (0.359-0.696) | 0.577 (0.385-0.770) | 0.247 |
 | SVM | 0.660 (0.496-0.826) | 0.729 (0.530-0.909) | 0.225 |
 | **Random Forest (deployed)** | **0.716 (0.562-0.877)** | **0.777 (0.587-0.948)** | 0.204 |
 
-Calibrated (sigmoid, nested inside speaker-grouped CV). The app says "higher" above 0.6, a cut tuned until it was right 80% of the time on the held-out windows it was fit on (about 18.5% of windows, from 23 of 37 speakers). That 80% is in-sample. When the cut is chosen on some speakers and checked on others, "higher" was right about 74% of the time overall, and between 15% and 100% depending on the fold, each fold resting on only 4 to 7 speakers (`results/threshold_crossfit.csv`). Treat "higher" as a weak signal. No cut reached 80% for "lower", so the model never says it; everything else is "not enough confidence". See [docs/model_card.md](docs/model_card.md).
+### 3. How much to trust "higher"
 
-Those figures are per 5 s window, but the app averages a whole clip before applying the cut. On held-out speakers, with the cut chosen on other speakers, "higher" was right for 86% of 10 s clips (95% CI 0.633-0.990) and 87% of 15 s clips (0.608-1.000), and it flagged only about a third of the clips from people with Parkinson's (`results/clip_level_check.csv`). This rests on 11 to 14 flagged speakers, so the app keeps quoting the lower 74%.
+| Measured on | How often "higher" was right |
+|---|---|
+| 5 s pieces, cut tuned and scored on the same data | 80% (too optimistic) |
+| **5 s pieces, cut chosen on other speakers (quoted in the app)** | **74%** |
+| Whole 10 s clips | 86% of 10 s clips (95% CI 0.633-0.990) |
+| Whole 15 s clips | 87% of 15 s clips (0.608-1.000) |
 
-Calibration did not clearly help: in a before/after comparison the Brier score was 0.195 for the raw forest and 0.206 after calibration, while calibration error went from 0.099 to 0.090 (`results/calibration_before_after.csv`).
+- **Treat "higher" as a weak signal.** Across test groups of 4 to 7 speakers, it was right between 15% and 100% of the time.
+- **The clip figures rest on only 11 to 14 flagged speakers**, and only about a third of the clips from people with Parkinson's were flagged. So the app keeps quoting 74%.
+- **There is no "lower".** No cut was right 80% of the time for it.
 
-**Unseen dataset: trained on MDVR-KCL, tested on Italian read text** ([`results/cross_dataset.csv`](results/cross_dataset.csv))
+<details>
+<summary>Details: the band and calibration</summary>
 
-| Train → test (Random Forest, raw features, zero-shot) | Window AUROC (95% CI) | Speaker-level AUROC |
+The app says "higher" above 0.6, a cut tuned until it was right 80% of the time on held-out pieces (about 18.5% of windows, from 23 of 37 speakers). Sources: `results/threshold_crossfit.csv` and `results/clip_level_check.csv`.
+
+Probabilities are calibrated (sigmoid, fit inside the training folds). This did not clearly help: the Brier score was 0.195 for the raw forest and 0.206 after calibration, while calibration error went from 0.099 to 0.090 (`results/calibration_before_after.csv`).
+
+</details>
+
+### 4. A dataset the model never saw
+
+Trained on English (MDVR-KCL), tested on Italian read text. [`cross_dataset.csv`](results/cross_dataset.csv).
+
+| Train → test | Per piece (95% CI) | Per speaker |
 |---|---|---|
 | MDVR-KCL → Italian, all speakers | 0.689 (0.571-0.796) | 0.658 |
-| **MDVR-KCL → Italian, no young controls (headline)** | 0.749 (0.622-0.843) | 0.749 |
-| MDVR-KCL → Italian, no young controls, 16 kHz files only | 0.749 (0.617-0.860) | 0.781 |
-| Italian → MDVR-KCL (model trained on the confounded Italian set) | 0.617 (0.510-0.728) | 0.696 |
+| **MDVR-KCL → Italian, no young controls (headline)** | **0.749 (0.622-0.843)** | **0.749** |
+| MDVR-KCL → Italian, no young controls, 16 kHz only | 0.749 (0.617-0.860) | 0.781 |
+| Italian → MDVR-KCL | 0.617 (0.510-0.728) | 0.696 |
 
-The headline is the bold row: on a dataset the model never saw, window AUROC is 0.749 (95% CI 0.622-0.843), 0.749 per speaker, on 46 Italian speakers. **Do not read this as evidence the model recognises Parkinson's.** The Italian recordings are confounded (all 44.1 kHz files and the whole 2016 session are PD; every control is 16 kHz from 2017), and a classifier given the same features can tell MDVR-KCL clips from Italian clips with 91.6% accuracy (95% CI 0.867-0.956) against 61.6% for always guessing the larger dataset (`results/dataset_classifier.csv`), so recording differences are visible to the model. Other settings in the same file: standardising each dataset by its own statistics gives 0.824 (0.713-0.908) but needs statistics from the target dataset, which a single clip in the app cannot supply; adding 20% of Italian speakers to training reaches 0.987 AUROC, which mostly reflects how easily the Italian recording confound is learned (within-Italian scores are 1.0), not better generalisation. A third, Spanish-language dataset (NeuroVoz) is future work; see below.
+**This does not show the model recognises Parkinson's.** In the Italian set, patients and controls were not recorded the same way, so the model may be hearing the recording setup.
 
-## Why this project
+<details>
+<summary>Details: why the Italian set is flawed, and other settings</summary>
 
-This rebuild of our unfinished Cal Hacks prototype focuses on honest evaluation: speaker-level splits, unseen-dataset tests, confound checks, calibrated probabilities and stated limits.
+- Every control was recorded at 16 kHz in 2017. All the 44.1 kHz files and the whole 2016 session are patients.
+- Even with young controls removed and only 16 kHz files kept (36 speakers), every model scores 1.0, and one feature (mean of MFCC 8, mostly microphone and room) separates patients from controls. Real speech differences are not this clean.
+- A classifier given the same features can tell which dataset a clip came from with 91.6% accuracy (95% CI 0.867-0.956), against 61.6% for always guessing the larger one (`results/dataset_classifier.csv`).
+- We therefore use the Italian set only to show this problem and as a test set, never to train the demo model.
+- Standardising each dataset by its own statistics gives 0.824 (0.713-0.908), but a single clip in the app cannot do that.
+- Adding 20% of Italian speakers to training gives 0.987, which mostly reflects learning the recording flaw.
+
+</details>
+
+## Can you trust it?
+
+| What could fool us | How we tested | What we found |
+|---|---|---|
+| Same person in train and test | Split by speaker instead of at random | 0.972 → 0.738 (MDVR-KCL), 0.949 → 0.833 (UCI) |
+| Recording setup | Classifier that guesses the dataset | 91.6% accurate: the features carry recording information |
+| Age | Age-only baseline (Italian) | Age alone scores 0.74 with young controls, 0.56 without, so we exclude them |
+| Sex | Sex-only model (UCI) | Not a shortcut there; unknown for MDVR-KCL |
+| Cut tuned on test data | Choose it on some speakers, score on others | 80% falls to 74% |
+| Disease severity | Break down by Hoehn & Yahr stage | Milder Parkinson's scores close to healthy |
+| Medication | Not recorded in the audio datasets | Cannot be tested |
+| Small numbers | Resample speakers | Wide ranges on every result |
+
+<details>
+<summary>Details: severity, sex and a comparison model</summary>
+
+**Severity.** Among the 16 patients in MDVR-KCL, the average held-out probability is 0.366 at stage 2 (2 of 8 above 0.5), 0.621 at stage 3 (5 of 6) and 0.734 at stage 4 (2 of 2), against 0.329 for the 21 healthy controls (none above 0.5) (`results/severity_check.csv`). The groups are tiny, so treat this as a pattern to check.
+
+**Sex.** UCI is imbalanced (57% of patients are men against 36% of healthy people), but sex alone scores 0.565 (95% CI 0.488-0.650, about chance), adding it changes nothing (0.833 against 0.832), and without it the model scores 0.811 for men and 0.835 for women (`results/uci_sex_check.csv`). In the Italian set, sex counts differ by class. MDVR-KCL has no sex labels.
+
+**A heavier model.** wav2vec2 embeddings with logistic regression score 0.759 (0.617-0.881) per piece and 0.842 (0.667-0.973) per speaker, against 0.716 and 0.777 for our Random Forest. The ranges overlap heavily, so the app does not use it (`results/embeddings_mdvr.csv`).
+
+</details>
 
 ## What we got wrong at Cal Hacks
 
-Our Cal Hacks 12.0 (Oct 2025) prototype claimed 87%. The code is lost, so we cannot say how that figure was measured, and we do not claim it came from a random split. What we can show, on the same kind of data, is how easily a flattering number appears and how far it falls under honest testing:
+This project rebuilds our unfinished Cal Hacks 12.0 prototype (Oct 2025), which claimed 87%. The code is lost, so we cannot say how that figure was measured. On the same kind of data, here is how far a flattering number falls:
 
-- **Random split, same people in train and test:** AUROC 0.972 on 5 s windows of MDVR-KCL read text. A model can score well here just by recognising each speaker.
-- **Split by speaker (the honest version):** 0.738 (95% CI 0.585-0.879), a drop of 0.23.
-- **Speaker-level, unseen speakers:** 0.777 (95% CI 0.587-0.948) across 37 speakers, a very wide interval.
-- **A dataset the model never saw:** 0.749 (95% CI 0.622-0.843) on Italian read text, but that dataset is recording-confounded, so we do not read it as a real gain (see above).
+| Test | AUROC |
+|---|---|
+| Same people in train and test | 0.972 |
+| Split by speaker | 0.738 (95% CI 0.585-0.879), a drop of 0.23 |
+| Per speaker, new people | 0.777 (95% CI 0.587-0.948) |
+| A dataset never seen (recording-flawed, see above) | 0.749 (95% CI 0.622-0.843) |
 
-So the honest picture is an AUROC of roughly 0.7 to 0.78 with intervals that run from about 0.55 to 0.95, not a number near 90%. These are AUROCs, not necessarily the metric behind the old 87%, so this is not a like-for-like comparison, and we do not make one.
-
-## What could fool us (validation checks)
-
-| Check | How we test | Status |
-|---|---|---|
-| Age | Rerun without Italian young controls (19-29); age-only baseline | done (Italian): age alone scores 0.74 with young controls, 0.56 without |
-| Recording conditions | Classifier predicting which dataset a clip came from | done: 91.6% accuracy vs 61.6% chance; Italian PD and controls also differ in recording |
-| Segment leakage | 5 s windows of MDVR-KCL, grouped vs random split | done: 0.972 → 0.738 |
-| Recording leakage | UCI, 3 recordings per subject, grouped vs random split | done: 0.949 → 0.833 |
-| Sex balance | Sex counts per class; subgroup AUROC | done on UCI (sex is not a shortcut there); Italian counts only; no sex data for MDVR-KCL |
-| Threshold tuned on test data | Choose the band cut on some speakers, score on others | done: "higher" 80% in-sample → 74% on other speakers |
-| Disease severity | Break held-out MDVR-KCL speakers down by Hoehn & Yahr stage (from file names) | done: milder PD scores close to healthy controls |
-| Medication state | Not recorded in MDVR-KCL or the Italian set | limitation |
-| Small numbers | Speaker-level bootstrap CIs | done for all results above |
-
-All numbers are collected in `results/metrics.json` (built by `experiments/export_metrics.py` from the results files).
-
-**Age.** The Italian healthy group mixes 22 elderly (60-77) and 15 young (19-29) controls, while PD speakers are 40-80, so a model could learn "young voice = healthy". Age alone separates the groups with AUROC 0.74 when young controls are included and 0.56 without them, so the headline runs exclude them. The models still score 0.96 to 1.0 either way, which means age is not what drives that score; the recording differences below are.
-
-**Recording conditions.** In the Italian set every control was recorded at 16 kHz in 2017, while all the 44.1 kHz files and the whole 2016 session are PD. Even with young controls removed and only 16 kHz files kept (36 speakers), every model reaches AUROC 1.0 and a single feature (mean of MFCC 8, which mostly reflects microphone and room) separates PD from healthy on its own. Real speech differences do not separate this cleanly, so those scores reflect how the files were made. We use the Italian set only to show the confound and as a test set, never to train the demo model. We also trained a classifier to guess which dataset a clip came from, using the same features and speaker-grouped CV: it is right 91.6% of the time (95% CI 0.867-0.956) against 61.6% for always guessing the larger dataset (`results/dataset_classifier.csv`). So the features carry recording information, and part of any cross-dataset drop or gain reflects recording differences, not Parkinson's.
-
-**Segment and recording leakage.** Cutting MDVR-KCL read text into 5 s windows and splitting at random puts the same person in train and test: Random Forest AUROC 0.972 against 0.738 when split by speaker, a gap of 0.23. UCI, with 3 recordings per subject, shows the same direction at a smaller size (0.949 against 0.833). This shows one common way hackathon-style numbers get inflated; we do not claim it is what our original version did.
-
-**Sex balance.** Italian speakers by sex (F/M): young controls 2/13, elderly controls 12/10, PD 9/16, so sex differs by class and could act as a shortcut. MDVR-KCL ships without age or sex, so we cannot check it there. UCI does record sex, and it is imbalanced too: 57% of PD subjects are men against 36% of healthy ones. We tested it there with a subject-grouped Random Forest: sex alone scores AUROC 0.565 (95% CI 0.488-0.650, about chance), adding the gender column changes nothing (0.833 against 0.832 without it), and without gender the model scores 0.811 for men and 0.835 for women (`results/uci_sex_check.csv`). So sex is not a shortcut on UCI. That does not carry over to the audio datasets, where we have no sex labels for MDVR-KCL.
-
-**Threshold tuned on test data.** The "higher" cut of 0.6 was tuned until it was right 80% of the time on the held-out windows it is scored on. When the cut is chosen on some speakers and checked on others it is right about 74% of the time, and between 15% and 100% by fold, each fold resting on 4 to 7 speakers.
-
-**Small numbers.** MDVR-KCL has 16 PD speakers. Every headline number carries a 95% interval from resampling speakers, and the intervals are wide (for example window AUROC 0.716, interval 0.562 to 0.877).
-
-**Disease severity.** MDVR-KCL file names carry Hoehn & Yahr stage, the only subgroup label we have for the audio (age and sex are not released). Among the 16 PD speakers, the model's average held-out probability is 0.366 at stage 2 (2 of 8 above 0.5), 0.621 at stage 3 (5 of 6) and 0.734 at stage 4 (2 of 2), against 0.329 for the 21 healthy controls (none above 0.5) (`results/severity_check.csv`). So the model's score tracks severity, and milder Parkinson's sits close to the healthy range. The stage groups are tiny (8, 6 and 2 speakers), so treat this as a pattern to check, not a finding.
-
-**Medication state.** None of the datasets we use records whether patients had taken their medication, so we cannot test its effect. It is a limitation.
+The honest picture is roughly 0.7 to 0.78 with wide ranges, not near 90%. AUROC may not be the measure behind the old 87%, so this is not a like-for-like comparison.
 
 ## Data
 
-MDVR-KCL (Zenodo), Italian Parkinson's Voice and Speech (IEEE DataPort), NeuroVoz (planned; access by request under a Data Usage Agreement, evaluation only), UCI Parkinson's Disease Classification. Common task: connected speech. See [docs/data_card.md](docs/data_card.md). Datasets are never committed.
+| Dataset | Language | Used for |
+|---|---|---|
+| MDVR-KCL | English | Training the demo model |
+| Italian Parkinson's Voice and Speech | Italian | Testing only |
+| UCI Parkinson's Disease Classification | Turkish speakers | Leakage and sex checks |
+| NeuroVoz | Spanish | Not obtained (future work) |
 
-## Methods
-
-Audio is resampled to 16 kHz mono, trimmed, and cut into 5 s windows. Features per window: MFCC 1-13 (mean/std/delta), pyin pitch, RMS, spectral centroid, ZCR, plus Praat jitter, shimmer, HNR. As a comparison (not used by the app), wav2vec2-base embeddings mean-pooled per window with logistic regression score window AUROC 0.759 (0.617-0.881) and speaker AUROC 0.842 (0.667-0.973) on the same speaker-grouped CV, against 0.716 (0.562-0.877) and 0.777 (0.587-0.948) for the hand-built Random Forest; the intervals overlap heavily, so this is not a clear gain (`results/embeddings_mdvr.csv`; needs `pip install torch transformers`, not in `requirements.txt`). Logistic regression, SVM and Random Forest; `StratifiedGroupKFold` by speaker; scaling and calibration fit inside training folds only. The app scores each 5 s window of a clip and averages, the same way the model was trained.
+Sources and licences: [data card](docs/data_card.md). Model details: [model card](docs/model_card.md). Datasets are never committed.
 
 ## Reproduce
 
+Put each dataset in `data/raw/<name>/` (`mdvr_kcl`, `uci`, `italian`), then:
+
 ```bash
 make install
-make reproduce          # MDVR-KCL + UCI: manifest, train, leakage demos, sex check, error analysis, severity
-make reproduce-italian  # needs the Italian data: its baseline, unseen-dataset test, dataset classifier
-make metrics            # collects every number into results/metrics.json
-make reproduce-all      # all three
+make reproduce          # MDVR-KCL and UCI: training, leakage demos, checks
+make reproduce-italian  # Italian baseline and unseen-dataset test
+make metrics            # collect every number into results/metrics.json
+make reproduce-all      # all of the above
 ```
 
-Put each dataset in `data/raw/<name>/` first (`mdvr_kcl`, `uci`, `italian`, and `neurovoz` if you have access); see [docs/data_card.md](docs/data_card.md) for where to download them. Nothing in `data/` is ever committed. Optional extras: `python -m experiments.embeddings_mdvr` (needs `pip install torch transformers`) and `pytest -q` for the tests, which also check that every number in this README matches `results/`.
+`pytest -q` runs the tests, including checks that the numbers quoted here match `results/`. The wav2vec2 comparison is optional: `pip install torch transformers`, then `python -m experiments.embeddings_mdvr`.
 
-## Run the app
+## Project layout
 
-```bash
-pip install -r requirements.txt  # needs ffmpeg installed
-uvicorn api.main:app --port 8000 &
-streamlit run app/streamlit_app.py
-```
-
-The app uses `models/model.joblib` (Random Forest trained on MDVR-KCL). If the model files are missing it falls back to a stub (0.5, "uncertain"). Clips must be 5 to 30 seconds. Before scoring, a speech check (`neurovoice/speech_check.py`) rejects clips that are clearly not someone talking, such as tones, music played at an even volume, noise or silence, because the model has never heard those. It accepted every real recording we have, PD and healthy, and rejected every synthetic non-speech sound we tried (`results/speech_check.csv`, from `python -m experiments.speech_check_calibration`); the limits were set on that same set, and a singing voice can still pass.
-
-On Streamlit Community Cloud, set the main file to `app/cloud.py` (it starts the API itself) and Python to 3.12; `packages.txt` installs ffmpeg.
-
-## Layout
-
-`neurovoice/` library (manifest, features, splits, evaluate, train, predict), `experiments/` one-off studies, `results/` their output CSVs, `models/` the deployed model, `api/` FastAPI, `app/` Streamlit, `docs/`, `tests/`.
+| Folder | What's in it |
+|---|---|
+| `neurovoice/` | Library: features, splits, training, prediction, speech check |
+| `experiments/` | One script per study |
+| `results/` | Their output tables and figures |
+| `models/` | The deployed model |
+| `api/`, `app/` | FastAPI service and Streamlit screen |
+| `docs/`, `tests/` | Model card, data card, tests |
 
 ## Limitations and ethics
 
-Small cohorts, one language in the deployed model (three across the datasets we study), different recording gear per dataset, medication state uncontrolled, no clinical validation. Not for diagnosis. Uploaded audio is deleted right after prediction. NeuroVoz weights are not shared until its license is confirmed.
+- **Not for diagnosis.** No clinical validation.
+- **Small:** 37 training speakers, recorded on one phone in one room, in one language.
+- **Not controlled:** age, sex and medication.
+- **Milder Parkinson's** can look like a healthy voice to this model.
+- **Privacy:** uploaded audio is deleted right after the prediction.
 
 ## Future work
 
-- **A Spanish-language test (NeuroVoz).** A loader is ready (`neurovoice/neurovoz.py`), written from the corpus paper's file layout. Access is by request under a Data Usage Agreement, and the data would be used for evaluation only.
-- **Sex and age subgroups on audio.** MDVR-KCL ships without sex or age, so subgroup AUROC on the deployed model's data is not possible yet.
-- **Larger, matched cohorts.** The biggest limit is 37 training speakers recorded on one phone in one room.
+- **A Spanish test (NeuroVoz).** The loader is written (`neurovoice/neurovoz.py`) but untested on real files; access needs a Data Usage Agreement.
+- **Sex and age breakdowns on audio**, which MDVR-KCL does not allow.
+- **Larger, matched groups** of speakers.
 
 ## Team
 
 Equal collaborators.
 
 - **Shivaan Bhalla:** project scaffold (features, splits, evaluation, API and app skeleton, CI), the MDVR-KCL leakage demo, calibration, the cross-dataset test and confound checks (dataset classifier, sex balance, severity, cross-fitted band), error analysis and SHAP, the wav2vec2 comparison, the NeuroVoz loader, and the test that keeps README numbers in sync with `results/`.
-- **Tejasv Agarwal:** training script and the deployed model (`neurovoice/train.py`), the UCI leakage demo, the Italian dataset reader and the recording-confound finding, the speech check, API and app hardening, pinned dependencies, and the Hugging Face Space deploy.
+- **Tejasv Agarwal:** training script and the deployed model (`neurovoice/train.py`), the UCI leakage demo, the Italian dataset reader and the recording-confound finding, the speech check, API and app hardening, pinned dependencies, and demo hosting.
 
 ## License
 

@@ -12,7 +12,6 @@ from app.content import (  # noqa: E402
     FIGURE_PATH,
     PASSAGE,
     REPO_URL,
-    band_view,
     headline_numbers,
     higher_reliability,
     leakage_rows,
@@ -25,27 +24,33 @@ TIMEOUT_S = 60  # feature extraction (pyin) can take a while on a slow host
 
 CSS = """
 <style>
-.nv-hero h1 {margin-bottom: .2rem}
-.nv-hero p {color: #52606d; font-size: 1.05rem; margin-top: 0}
-.nv-passage {font-family: Georgia, serif; font-size: 1.2rem; line-height: 1.7;
-  padding: 1.1rem 1.3rem; border-left: 4px solid #3b5bdb; background: #f3f5f9;
-  border-radius: 6px}
-.nv-card {border-radius: 12px; padding: 1.2rem 1.4rem 1rem; margin: .6rem 0 1rem;
-  border: 1px solid #d9dee7; background: #fafbfc}
-.nv-card.nv-amber {border-color: #f0b429; background: #fffbea}
-.nv-card.nv-green {border-color: #57ae5b; background: #f0fff4}
-.nv-band {font-size: 1.45rem; font-weight: 650; margin: 0 0 2rem}
-.nv-bar {position: relative; height: 10px; border-radius: 5px;
-  background: linear-gradient(90deg, #d9e2ec, #bcccdc 60%, #f7c948)}
-.nv-dot {position: absolute; top: -5px; width: 20px; height: 20px; margin-left: -10px;
-  border-radius: 50%; background: #1f2933; border: 3px solid #fff;
-  box-shadow: 0 1px 4px rgba(0,0,0,.35)}
-.nv-cut {position: absolute; top: -6px; height: 22px; border-left: 2px dashed #7b8794}
-.nv-cut-label {position: absolute; top: -26px; transform: translateX(-50%);
-  font-size: .72rem; color: #7b8794; white-space: nowrap}
-.nv-scale {display: flex; justify-content: space-between; font-size: .8rem;
-  color: #7b8794; margin-top: .45rem}
-.nv-summary {margin: .9rem 0 0}
+header[data-testid="stHeader"] {background: transparent}
+.block-container, [data-testid="stMainBlockContainer"] {padding-top: 2.2rem; max-width: 44rem}
+h1, h2, h3, h4, .nv-title, .nv-band {font-family: Georgia, "Times New Roman", serif !important}
+.nv-hero {border-bottom: 3px solid #0f766e; padding-bottom: .7rem}
+.nv-title {font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: #134e4a}
+.nv-hero p {color: #52605e; margin: .35rem 0 0}
+.nv-notice {font-size: .88rem; color: #7c4a03; background: #fdf3dc; border-radius: 8px;
+  padding: .5rem .8rem; margin: .2rem 0}
+.nv-step {font-weight: 600; margin: .2rem 0 .1rem}
+.nv-passage {font-family: Georgia, serif; font-size: 1.08rem; line-height: 1.6;
+  padding: .9rem 1.1rem; background: #fff; border: 1px solid #e4dfd3; border-radius: 12px}
+.nv-card {border-radius: 14px; padding: 1.2rem 1.3rem; margin: .4rem 0 .8rem;
+  background: #fff; border: 1px solid #e4dfd3; border-top: 6px solid #94a3a0}
+.nv-card.nv-amber {border-top-color: #d97706}
+.nv-card.nv-green {border-top-color: #0f766e}
+.nv-band {font-size: 1.4rem; font-weight: 700; line-height: 1.25}
+.nv-summary {margin: .4rem 0 1.2rem; color: #3f4f4c}
+.nv-bar {position: relative; margin-bottom: 2.6rem; height: 12px; border-radius: 6px; background: #e7e3d8}
+.nv-fill {height: 100%; border-radius: 6px; background: #94a3a0}
+.nv-amber .nv-fill {background: #d97706}
+.nv-green .nv-fill {background: #0f766e}
+.nv-cut {position: absolute; top: -5px; height: 22px; border-left: 2px solid #17252a}
+.nv-cut-label {position: absolute; top: 20px; transform: translateX(-50%);
+  font-size: .75rem; color: #52605e; white-space: nowrap}
+.nv-score {margin: 0; font-size: .95rem}
+.nv-score b {font-size: 1.6rem; color: #17252a}
+.nv-fine {font-size: .8rem; color: #6b7775}
 </style>
 """
 
@@ -98,25 +103,20 @@ def show_result(res: dict, meta: dict) -> None:
 
 
 def try_it_tab(meta: dict) -> None:
-    st.subheader("1. Read this aloud")
-    st.markdown(f'<div class="nv-passage">{PASSAGE}</div>', unsafe_allow_html=True)
-    st.caption("This is the passage the people in the training data read. Use a quiet room, "
-               "hold the phone or mic at a normal distance, and read at your usual pace. "
-               "About 10 to 20 seconds is ideal; 5 is the minimum.")
-
-    st.subheader("2. Record or upload")
-    rec_tab, up_tab = st.tabs(["Record", "Upload a file"])
-    with rec_tab:
-        recorded = st.audio_input("Press the microphone, read the passage, press stop")
-    with up_tab:
+    st.markdown('<p class="nv-step">Press record and read this aloud</p>'
+                f'<div class="nv-passage">{PASSAGE}</div>', unsafe_allow_html=True)
+    recorded = st.audio_input("Press the microphone to start, press stop when you finish",
+                              label_visibility="collapsed")
+    st.caption("Quiet room, normal distance, usual pace. 10 to 20 seconds is ideal, "
+               "5 is the minimum.")
+    with st.expander("Or upload a recording"):
         uploaded = st.file_uploader("WAV, MP3, M4A or WEBM, up to 20 MB",
                                     type=["wav", "mp3", "m4a", "webm"])
     audio = recorded or uploaded
     if audio is None:
-        st.caption("Only speech works: music, tones, noise and silence are turned away.")
         return
 
-    st.subheader("3. Result")
+    st.subheader("Your result")
     ok, out = analyse(audio)
     if ok:
         show_result(out, meta)
@@ -149,7 +149,7 @@ def findings_tab() -> None:
             row=alt.Row("dataset:N", title=None, header=alt.Header(labelAngle=0,
                                                                      labelAlign="left")),
             color=alt.Color("split:N", title=None, legend=alt.Legend(orient="bottom"),
-                            scale=alt.Scale(range=["#bcccdc", "#3b5bdb"])),
+                            scale=alt.Scale(range=["#d6d0c1", "#0f766e"])),
             tooltip=["dataset", "split", alt.Tooltip("auroc:Q", format=".3f")],
         ).properties(height=70)
         st.altair_chart(bars, width="stretch")
@@ -191,7 +191,7 @@ def about_tab(meta: dict) -> None:
                         f"{cv.get('auroc_speaker')} per speaker. 0.5 is chance.")
         if bp.get("higher_crossfit") is not None:
             never_lower = (" No cut was reliable enough to reassure anyone, so this version "
-                           f"never says \"{band_view('lower')['label'].lower()}\"."
+                           "never tells anyone they look healthy."
                            if meta.get("low", 0) <= 0 else "")
             st.markdown(f"**\"Higher\" band.** Right about {bp['higher_crossfit']:.0%} of the "
                         "time on unseen speakers, much less in some test groups." + never_lower)
@@ -209,11 +209,10 @@ def about_tab(meta: dict) -> None:
 
 st.set_page_config(page_title="NeuroVoice", page_icon="🎙️", layout="centered")
 st.markdown(CSS, unsafe_allow_html=True)
-st.markdown('<div class="nv-hero"><h1>NeuroVoice</h1><p>How far can a voice recording '
-            "go in spotting Parkinson's, once you test it honestly?</p></div>",
-            unsafe_allow_html=True)
-st.warning("Research prototype. Not a diagnosis. Trained on English speech from 37 people "
-           "in one dataset, with no clinical validation. Talk to a doctor with any concerns.")
+st.markdown('<div class="nv-hero"><div class="nv-title">NeuroVoice</div>'
+            "<p>Can a voice recording point to Parkinson's? We tested it honestly.</p></div>"
+            '<div class="nv-notice"><b>Research prototype. Not a diagnosis.</b> '
+            "Talk to a doctor about any concerns.</div>", unsafe_allow_html=True)
 
 meta = model_meta()
 tab_try, tab_found, tab_about = st.tabs(["Try it", "What we found", "About"])
