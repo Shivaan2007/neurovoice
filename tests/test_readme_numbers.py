@@ -146,3 +146,12 @@ def test_calibration_numbers_match_results():
     raw, cal = d.iloc[0], d.iloc[1]
     has(README, f"{raw.brier:.3f} for the raw forest and {cal.brier:.3f} after",
         f"from {raw.ece:.3f} to {cal.ece:.3f}")
+
+
+def test_noise_robustness_numbers_match_results():
+    d = pd.read_csv(RES / "noise_robustness.csv").set_index("condition")
+    for name, r in d.iterrows():
+        has(README, f"{r.auroc_speaker:.3f}")
+        if name != "unchanged":
+            has(README, r.change_ci95)
+    has(CARD, f"{d.auroc_speaker['unchanged']:.3f}", f"{d.auroc_speaker['phone-call band']:.3f}")

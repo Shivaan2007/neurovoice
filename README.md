@@ -159,12 +159,32 @@ Trained on English (MDVR-KCL), tested on Italian read text. [`cross_dataset.csv`
 
 </details>
 
+### 5. Changing the recording changes the score
+
+The same held-out voices (first 30 s), changed on purpose. [`noise_robustness.csv`](results/noise_robustness.csv).
+
+| Change to the recording | Per speaker AUROC | Difference from unchanged (95% CI) |
+|---|---|---|
+| Unchanged | 0.783 | |
+| 12 dB quieter | 0.789 | -0.057 to +0.064 |
+| Room echo (simulated) | 0.777 | -0.064 to +0.053 |
+| MP3 compression | 0.711 | -0.170 to +0.003 |
+| Faint noise (30 dB) | 0.688 | -0.262 to +0.044 |
+| Clear noise (20 dB) | 0.655 | -0.370 to +0.120 |
+| Loud noise (10 dB) | 0.613 | -0.437 to +0.118 |
+| **Phone-call sound (300-3400 Hz)** | **0.440** | **-0.538 to -0.158** |
+
+- **Phone-call audio breaks the model:** it does no better than guessing.
+- **Noise and MP3 point downwards too,** but with 37 speakers those drops could be chance.
+- These changes are simulated. They are not a test on real phones.
+
 ## Can you trust it?
 
 | What could fool us | How we tested | What we found |
 |---|---|---|
 | Same person in train and test | Split by speaker instead of at random | 0.972 → 0.738 (MDVR-KCL), 0.949 → 0.833 (UCI) |
 | Recording setup | Classifier that guesses the dataset | 91.6% accurate: the features carry recording information |
+| Noise, compression, phone sound | Change held-out clips on purpose | Phone-call sound breaks it; noise and MP3 may hurt |
 | Age | Age-only baseline (Italian) | Age alone scores 0.74 with young controls, 0.56 without, so we exclude them |
 | Sex | Sex-only model (UCI) | Not a shortcut there; unknown for MDVR-KCL |
 | Cut tuned on test data | Choose it on some speakers, score on others | 80% falls to 74% |
@@ -236,6 +256,7 @@ make reproduce-all      # all of the above
 
 - **Not for diagnosis.** No clinical validation.
 - **Small:** 37 training speakers, recorded on one phone in one room, in one language.
+- **Sensitive to the recording:** phone-call audio in particular.
 - **Not controlled:** age, sex and medication.
 - **Milder Parkinson's** can look like a healthy voice to this model.
 - **Privacy:** uploaded audio is deleted right after the prediction.
@@ -245,6 +266,7 @@ make reproduce-all      # all of the above
 - **A Spanish test (NeuroVoz).** The loader is written (`neurovoice/neurovoz.py`) but untested on real files; access needs a Data Usage Agreement.
 - **Sex and age breakdowns on audio**, which MDVR-KCL does not allow.
 - **Larger, matched groups** of speakers.
+- **A test on real devices.** The recording-change test above is simulated.
 
 ## Team
 

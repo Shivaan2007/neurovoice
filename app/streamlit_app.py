@@ -198,7 +198,9 @@ def about_tab(meta: dict) -> None:
     else:
         st.caption("Model details are unavailable right now.")
     st.markdown("**Not reliably tested.** Other languages, microphones or rooms. Expect lower "
-                "performance there. Age, sex and medication are not controlled.")
+                "performance there. In simulations, phone-call quality audio made the model no "
+                "better than guessing, so record directly on your device. Age, sex and "
+                "medication are not controlled.")
     st.markdown("**Privacy.** Your clip is sent to this app's own server, scored, and deleted "
                 "right away. Nothing is stored or used for training.")
     st.markdown(f"**Code, data sources and full results.** [GitHub]({REPO_URL})")
