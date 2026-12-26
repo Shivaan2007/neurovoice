@@ -12,7 +12,7 @@ A screening-support **research prototype**. It is not a diagnostic tool and has 
   - `higher`: probability > 0.6
   - `uncertain`: everything else ("not enough confidence to say")
   - `lower`: never used by this version (see below)
-- **Files:** `models/model.joblib`, `models/meta.json`. Produced by `python -m neurovoice.train`; trained 2026-11-22 with scikit-learn 1.9.1.
+- **Files:** `models/model.joblib`, `models/meta.json`. Produced by `python -m neurovoice.train`; trained 2026-11-23 with scikit-learn 1.9.0 (`requirements.txt` pins 1.9.1, which loads it with a version warning).
 
 ## Intended use
 
@@ -57,6 +57,7 @@ In plain terms: when this model is unsure, it says so, and it currently cannot r
 - **Milder PD scores close to healthy:** on held-out speakers the average probability is 0.366 at Hoehn & Yahr stage 2 against 0.329 for healthy controls (`results/severity_check.csv`); the groups are tiny.
 - **Tiny cohort:** 37 speakers, one dataset, one language, one recording setup. The wide CI reflects this.
 - **No reliable test on other data:** the only unseen-dataset test (Italian) is confounded by recording differences, so performance on other languages, microphones or rooms is unknown and expected to be lower.
+- **Sensitive to the recording:** with held-out clips changed on purpose, speaker-level AUROC fell from 0.783 to 0.440 on phone-call sound (300-3400 Hz). Noise and MP3 compression lowered it too, within what chance could explain (`results/noise_robustness.csv`). Simulated changes, not real devices.
 - **Not controlled:** age, sex and medication state.
 - **Feature caveat:** jitter and shimmer are normally measured on sustained vowels; here they come from read speech.
 - **No clinical validation.**
