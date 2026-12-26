@@ -19,6 +19,11 @@ from neurovoice.speech_check import NotSpeechError
 
 app = FastAPI(title="NeuroVoice (research prototype)")
 
+# Stop decoding just past the longest clip we accept, so a small compressed upload that
+# holds hours of audio cannot fill the disk. Anything longer is still rejected below.
+DECODE_SECONDS = MAX_SECONDS + 5
+DECODE_TIMEOUT_S = 30
+
 
 @app.get("/health")
 def health():
@@ -33,8 +38,12 @@ def model_info():
 
 
 def _to_wav(src: str, dst: str) -> None:
-    r = subprocess.run(["ffmpeg", "-y", "-i", src, "-ac", "1", "-ar", str(SAMPLE_RATE), dst],
-                       capture_output=True)
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-i", src, "-t", str(DECODE_SECONDS), "-ac", "1",
+                            "-ar", str(SAMPLE_RATE), dst],
+                           capture_output=True, timeout=DECODE_TIMEOUT_S)
+    except subprocess.TimeoutExpired as e:
+        raise HTTPException(400, "Could not read this audio file.") from e
     if r.returncode != 0:
         raise HTTPException(400, "Could not read this audio file.")
 
@@ -66,7 +75,7 @@ def predict_endpoint(file: UploadFile = File(...)):
             return predict(dst)
         except NotSpeechError as e:  # tone, music, noise or silence: don't score it
             raise HTTPException(422, str(e)) from e
-    finally:  # uploaded audio is deleted right after prediction
+    finally:  # the temporary copies are deleted right after prediction
         for p in (src, dst):
             if p and os.path.exists(p):
                 os.remove(p)

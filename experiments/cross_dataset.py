@@ -26,7 +26,6 @@ from neurovoice.config import MANIFEST_PATH, SEED
 from neurovoice.evaluate import calibration_report, expected_calibration_error, speaker_bootstrap_ci
 from neurovoice.train import META_COLS, calibrated, load_windows, make_models, oof_probabilities, speaker_level
 
-warnings.filterwarnings("ignore")
 ROOT_RESULTS = None  # set in main() so tests can import without touching disk
 ITALIAN_META = ["cohort", "age"]
 
@@ -166,6 +165,7 @@ def load_datasets():
 
 
 def main():
+    warnings.filterwarnings("ignore")
     from neurovoice.config import ROOT
     res = ROOT / "results"
     res.mkdir(exist_ok=True)

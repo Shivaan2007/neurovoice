@@ -77,7 +77,7 @@ docker run -p 7860:7860 neurovoice   # then open http://localhost:7860
 
 On Streamlit Community Cloud, set the main file to `app/cloud.py` (it starts the API itself) and Python to 3.12; `packages.txt` installs ffmpeg.
 
-Uploaded audio is deleted right after the prediction. If the model files in `models/` are missing, the app returns a placeholder answer (0.5, "uncertain").
+Temporary copies of uploaded audio are deleted right after scoring, and it is not used for training. The app holds the upload in memory while your session is open. If the model files in `models/` are missing, the app returns a placeholder answer (0.5, "uncertain").
 
 ## Results
 
@@ -177,6 +177,7 @@ The same held-out voices (first 30 s), changed on purpose. [`noise_robustness.cs
 - **Phone-call audio breaks the model:** it does no better than guessing.
 - **Noise and MP3 point downwards too,** but with 37 speakers those drops could be chance.
 - These changes are simulated. They are not a test on real phones.
+- The loud-noise and phone-call rows each include one clip that the app's speech check would reject.
 
 ## Can you trust it?
 
@@ -239,6 +240,8 @@ make metrics            # collect every number into results/metrics.json
 make reproduce-all      # all of the above
 ```
 
+Retraining on a different machine can move a score in the third decimal: we have seen the deployed model's speaker AUROC come out as 0.774 instead of 0.777.
+
 `pytest -q` runs the tests, including checks that the numbers quoted here match `results/`. The wav2vec2 comparison is optional: `pip install torch transformers`, then `python -m experiments.embeddings_mdvr`.
 
 ## Project layout
@@ -259,7 +262,7 @@ make reproduce-all      # all of the above
 - **Sensitive to the recording:** phone-call audio in particular.
 - **Not controlled:** age, sex and medication.
 - **Milder Parkinson's** can look like a healthy voice to this model.
-- **Privacy:** uploaded audio is deleted right after the prediction.
+- **Privacy:** Temporary copies of uploaded audio are deleted right after scoring, and it is not used for training. The app holds the upload in memory while your session is open.
 
 ## Future work
 

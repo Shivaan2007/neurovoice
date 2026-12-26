@@ -21,11 +21,10 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from neurovoice.config import CACHE_DIR, MANIFEST_PATH, ROOT
-from neurovoice.features import load_audio, window_features
+from neurovoice.features import feature_cache, load_audio, window_features
 from neurovoice.train import evaluate_models
 
-warnings.filterwarnings("ignore")
-CACHE = CACHE_DIR / "italian_read_text_5s_windows.csv"
+CACHE = feature_cache("italian_read_text_5s_windows")
 META = ["speaker_id", "label", "window", "cohort", "age"]
 
 
@@ -73,6 +72,7 @@ def speakers_16k_only():
 
 
 def main():
+    warnings.filterwarnings("ignore")
     df = load_windows()
     no_young = df[df.cohort != "young_hc"]
     matched = no_young[no_young.speaker_id.isin(speakers_16k_only())]

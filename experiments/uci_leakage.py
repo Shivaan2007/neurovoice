@@ -24,8 +24,6 @@ from neurovoice.evaluate import speaker_bootstrap_ci
 from neurovoice.splits import grouped_splits, naive_splits
 from neurovoice.uci import load_uci
 
-warnings.filterwarnings("ignore")
-
 
 def subject_level_auroc(y, p, groups):
     df = pd.DataFrame({"y": y, "p": p, "g": groups}).groupby("g").agg(y=("y", "first"),
@@ -59,6 +57,7 @@ def run(X, y, groups):
 
 
 def main():
+    warnings.filterwarnings("ignore")
     X, y, groups = load_uci()
     print(f"{len(y)} recordings, {len(set(groups))} subjects, {X.shape[1]} features, "
           f"PD recordings={int(y.sum())}")

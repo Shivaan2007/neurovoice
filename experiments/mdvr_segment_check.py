@@ -21,10 +21,9 @@ from sklearn.svm import SVC
 
 from neurovoice.config import CACHE_DIR, MANIFEST_PATH, ROOT, SAMPLE_RATE
 from neurovoice.evaluate import speaker_bootstrap_ci
-from neurovoice.features import features_from_signal
+from neurovoice.features import feature_cache, features_from_signal
 from neurovoice.splits import grouped_splits, naive_splits
 
-warnings.filterwarnings("ignore")
 WIN = 5 * SAMPLE_RATE
 
 
@@ -40,7 +39,8 @@ def windows_for(row):
 
 
 def main():
-    cache = CACHE_DIR / "mdvr_read_text_5s_windows.csv"
+    warnings.filterwarnings("ignore")
+    cache = feature_cache("mdvr_read_text_5s_windows")
     if cache.exists():
         df = pd.read_csv(cache)
     else:

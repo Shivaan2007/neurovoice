@@ -75,8 +75,11 @@ def model_meta() -> dict:
         return {}
 
 
-def analyse(audio) -> tuple[bool, dict | str]:
-    """POST the clip once; Streamlit reruns the script on every click, so cache by content."""
+def analyse(audio) -> tuple[int, dict | str]:
+    """(HTTP status, result or error message); status 0 if the service is unreachable.
+
+    Streamlit reruns the script on every click, so each clip is posted once, cached by content.
+    """
     data = audio.getvalue()
     key = hashlib.sha1(data).hexdigest()
     done = st.session_state.setdefault("results", {})
@@ -86,10 +89,10 @@ def analyse(audio) -> tuple[bool, dict | str]:
                 r = requests.post(f"{API}/predict",
                                   files={"file": (audio.name or "rec.wav", data)},
                                   timeout=TIMEOUT_S)
-                done[key] = (True, r.json()) if r.ok else (False, error_detail(r))
+                done[key] = (r.status_code, r.json() if r.ok else error_detail(r))
             except requests.RequestException:
                 # not cached: the service may just be starting up
-                return False, "Could not reach the prediction service. Please try again."
+                return 0, "Could not reach the prediction service. Please try again."
     return done[key]
 
 
@@ -99,7 +102,7 @@ def show_result(res: dict, meta: dict) -> None:
     if res["band"] == "higher":
         st.info(higher_reliability(meta))
     st.caption(res["notice"])
-    st.caption("Your audio was deleted right after the prediction.")
+    st.caption("Temporary copies of your audio were deleted after scoring.")
 
 
 def try_it_tab(meta: dict) -> None:
@@ -117,10 +120,10 @@ def try_it_tab(meta: dict) -> None:
         return
 
     st.subheader("Your result")
-    ok, out = analyse(audio)
-    if ok:
+    status, out = analyse(audio)
+    if status == 200:
         show_result(out, meta)
-    elif "doesn't sound like someone reading aloud" in out:
+    elif status == 422:  # the speech check turned the clip away
         st.warning(out + " Try again in a quieter spot, reading the passage above.")
     else:
         st.error(out)
@@ -201,8 +204,9 @@ def about_tab(meta: dict) -> None:
                 "performance there. In simulations, phone-call quality audio made the model no "
                 "better than guessing, so record directly on your device. Age, sex and "
                 "medication are not controlled.")
-    st.markdown("**Privacy.** Your clip is sent to this app's own server, scored, and deleted "
-                "right away. Nothing is stored or used for training.")
+    st.markdown("**Privacy.** Your clip is sent to this app's own server and scored. Its "
+                "temporary copies are then deleted, and it is not used for training. The "
+                "upload stays in the app's memory while your session is open.")
     st.markdown(f"**Code, data sources and full results.** [GitHub]({REPO_URL})")
     if meta:
         with st.expander("Raw model details"):

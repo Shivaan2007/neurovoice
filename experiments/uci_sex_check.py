@@ -21,7 +21,6 @@ from neurovoice.evaluate import speaker_bootstrap_ci
 from neurovoice.splits import grouped_splits
 from neurovoice.uci import load_uci
 
-warnings.filterwarnings("ignore")
 
 
 def cv_probs(X, y, g):
@@ -31,6 +30,7 @@ def cv_probs(X, y, g):
 
 
 def main():
+    warnings.filterwarnings("ignore")
     X, y, g = load_uci()
     sex = X["gender"].to_numpy()  # 1 = male
     subj = pd.DataFrame({"id": g, "y": y, "male": sex}).groupby("id").first()

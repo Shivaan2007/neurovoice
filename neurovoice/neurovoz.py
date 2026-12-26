@@ -27,12 +27,13 @@ import numpy as np
 import pandas as pd
 
 from neurovoice.config import CACHE_DIR, MANIFEST_PATH, RAW_DIR, ROOT
+from neurovoice.features import feature_cache
 
 NAME_RE = re.compile(r"^(HC|PD)_([A-Za-z]+?)(\d)?_(\d{4})\.wav$", re.IGNORECASE)
 VOWELS = {"A", "E", "I", "O", "U"}
 MALE = {"m", "male", "man", "h", "hombre", "masculino"}
 FEMALE = {"f", "female", "woman", "w", "mujer", "femenino"}
-WINDOW_CACHE = CACHE_DIR / "neurovoz_read_text_5s_windows.csv"
+WINDOW_CACHE = feature_cache("neurovoz_read_text_5s_windows")
 
 
 def parse_name(filename):

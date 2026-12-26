@@ -13,7 +13,6 @@ from neurovoice.embeddings import window_embeddings
 from neurovoice.features import load_audio
 from neurovoice.train import evaluate_models
 
-warnings.filterwarnings("ignore")
 CACHE = CACHE_DIR / "mdvr_read_text_5s_wav2vec2.csv"
 
 
@@ -34,6 +33,7 @@ def load_embeddings():
 
 
 def main():
+    warnings.filterwarnings("ignore")
     df = load_embeddings()
     cols = [c for c in df.columns if c.startswith("w2v_")]
     X, y, g = df[cols].to_numpy(float), df["label"].to_numpy(), df["speaker_id"].to_numpy()

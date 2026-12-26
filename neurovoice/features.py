@@ -1,7 +1,10 @@
 """extract_features(path) -> flat dict with fixed keys (16 kHz mono)."""
+import hashlib
+from pathlib import Path
+
 import numpy as np
 
-from neurovoice.config import SAMPLE_RATE
+from neurovoice.config import CACHE_DIR, SAMPLE_RATE
 
 
 def load_audio(path: str) -> np.ndarray:
@@ -66,3 +69,10 @@ def window_features(y: np.ndarray, seconds: float = WINDOW_SECONDS) -> list[dict
     """
     win = int(seconds * SAMPLE_RATE)
     return [features_from_signal(y[i * win:(i + 1) * win]) for i in range(len(y) // win)]
+
+
+def feature_cache(name: str) -> Path:
+    """Cache file for computed features. The name changes when this file changes, so
+    features from older code are never reused."""
+    code = Path(__file__).read_text(encoding="utf-8")
+    return CACHE_DIR / f"{name}_{hashlib.sha1(code.encode()).hexdigest()[:10]}.csv"

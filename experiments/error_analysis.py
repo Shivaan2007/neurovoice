@@ -36,7 +36,6 @@ from neurovoice.train import (  # noqa: E402
     speaker_level,
 )
 
-warnings.filterwarnings("ignore")
 RES = ROOT / "results"
 
 
@@ -61,6 +60,7 @@ def boot_ci(y, pred, groups, which, n_boot=1000):
 
 
 def main():
+    warnings.filterwarnings("ignore")
     RES.mkdir(exist_ok=True)
     df = load_windows()
     names = [c for c in df.columns if c not in META_COLS]
