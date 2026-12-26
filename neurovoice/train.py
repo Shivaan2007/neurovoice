@@ -35,12 +35,11 @@ from neurovoice.config import (
     SEED,
 )
 from neurovoice.evaluate import calibration_report, speaker_bootstrap_ci
-from neurovoice.features import WINDOW_SECONDS, load_audio, window_features
+from neurovoice.features import WINDOW_SECONDS, feature_cache, load_audio, window_features
 from neurovoice.splits import grouped_splits
 
-warnings.filterwarnings("ignore")
 META_COLS = ["speaker_id", "label", "window"]
-WINDOW_CACHE = CACHE_DIR / "mdvr_read_text_5s_windows.csv"  # shared with the segment check
+WINDOW_CACHE = feature_cache("mdvr_read_text_5s_windows")  # shared with the segment check
 TARGET_PRECISION = 0.8  # the cut is TUNED to reach this on the held-out windows it is fit on
 MIN_IN_BAND = 10
 MIN_SPEAKERS_IN_BAND = 5  # windows from one person are correlated, so count people too
@@ -243,6 +242,7 @@ def train(df, model_path=MODEL_PATH, meta_path=META_PATH, results_path=None, nam
 
 
 def main():
+    warnings.filterwarnings("ignore")
     df = load_windows()
     print(f"{len(df)} windows, {df.speaker_id.nunique()} speakers, "
           f"PD windows={int(df.label.sum())}")

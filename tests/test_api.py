@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
@@ -39,3 +40,21 @@ def test_oversized_upload_rejected(monkeypatch):
     import api.main
     monkeypatch.setattr(api.main, "MAX_UPLOAD_BYTES", 1000)
     assert client.post("/predict", files={"file": ("a.wav", _wav(6))}).status_code == 413
+
+
+def test_decoding_is_capped_and_times_out(monkeypatch):
+    import subprocess
+
+    from api import main as api
+
+    seen = {}
+
+    def slow(cmd, **kwargs):
+        seen.update(cmd=cmd, timeout=kwargs.get("timeout"))
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    monkeypatch.setattr(api.subprocess, "run", slow)
+    with pytest.raises(api.HTTPException) as err:
+        api._to_wav("in.mp3", "out.wav")
+    assert err.value.status_code == 400 and seen["timeout"]
+    assert float(seen["cmd"][seen["cmd"].index("-t") + 1]) > api.MAX_SECONDS

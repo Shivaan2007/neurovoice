@@ -17,7 +17,6 @@ from neurovoice.config import MANIFEST_PATH, ROOT, SAMPLE_RATE, SEED
 from neurovoice.features import load_audio
 from neurovoice.speech_check import failed_checks, speech_stats
 
-warnings.filterwarnings("ignore")
 CLIP_S = 10
 SR = SAMPLE_RATE
 
@@ -61,6 +60,7 @@ def synthetic():
 
 
 def main():
+    warnings.filterwarnings("ignore")
     rows = Parallel(n_jobs=-1)(delayed(one_real)(*c) for c in real_clips())
     rows += list(synthetic())
     df = pd.DataFrame(rows)

@@ -24,10 +24,10 @@ from neurovoice.config import ROOT, SEED
 from neurovoice.evaluate import speaker_bootstrap_ci
 from neurovoice.splits import grouped_splits
 
-warnings.filterwarnings("ignore")
 
 
 def main():
+    warnings.filterwarnings("ignore")
     datasets = load_datasets()
     if len(datasets) < 2:
         raise SystemExit("needs at least two datasets (e.g. data/raw/italian filled)")

@@ -12,7 +12,7 @@ A screening-support **research prototype**. It is not a diagnostic tool and has 
   - `higher`: probability > 0.6
   - `uncertain`: everything else ("not enough confidence to say")
   - `lower`: never used by this version (see below)
-- **Files:** `models/model.joblib`, `models/meta.json`. Produced by `python -m neurovoice.train`; trained 2026-11-23 with scikit-learn 1.9.0 (`requirements.txt` pins 1.9.1, which loads it with a version warning).
+- **Files:** `models/model.joblib`, `models/meta.json`. Produced by `python -m neurovoice.train`; trained 2026-11-23 with scikit-learn 1.9.0.
 
 ## Intended use
 
@@ -64,6 +64,6 @@ In plain terms: when this model is unsure, it says so, and it currently cannot r
 
 ## Ethics
 
-- Uploaded audio is deleted right after prediction.
+- Temporary copies of uploaded audio are deleted right after scoring, and it is not used for training. The app holds the upload in memory while your session is open.
 - The app shows a research-prototype notice with every result.
 - NeuroVoz has not been obtained. If it is, it will be used for evaluation only.
